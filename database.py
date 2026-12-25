@@ -31,10 +31,22 @@ class User(BaseModel):
     password_hash = CharField()
 
 
+class Order(BaseModel):
+    user = ForeignKeyField(User, backref="orders")
+    created_at = DateTimeField(default=__import__('datetime').datetime.now)
+    status = CharField(default="Новый")
+
+
+class OrderItem(BaseModel):
+    order = ForeignKeyField(Order, backref="items")
+    game = ForeignKeyField(Game, backref="order_items")
+    quantity = IntegerField(default=1)
+
+
 def create_database():
     db.connect(reuse_if_open=True)
     db.create_tables(
-        [Genre, Platform, Game, User],
+        [Genre, Platform, Game, User, Order, OrderItem],
         safe=True
     )
 

@@ -3,6 +3,8 @@ from nicegui import ui
 from peewee import IntegrityError
 from database import db, Game, Genre, Platform, User
 from auth import hash_password, verify_password
+from cart import cart, add_to_cart, remove_from_cart, clear_cart, get_cart_count
+from database import Order, OrderItem
 
 db.connect(reuse_if_open=True)
 
@@ -13,7 +15,6 @@ ui.label('Твой каталог видеоигр')
 
 user_status = ui.label('Вы не авторизованы')
 
-# Окно регистрации
 with ui.dialog() as register_dialog, ui.card():
     ui.label('Регистрация').classes('text-xl font-bold')
     reg_username = ui.input('Логин')
@@ -49,7 +50,6 @@ with ui.dialog() as register_dialog, ui.card():
     ui.button('Зарегистрироваться', on_click=register)
     ui.button('Закрыть', on_click=register_dialog.close)
 
-# Окно входа
 with ui.dialog() as login_dialog, ui.card():
     ui.label('Вход').classes('text-xl font-bold')
     login_username = ui.input('Логин')
@@ -192,6 +192,80 @@ def toggle_favorite(game):
     game.save()
     show_games.refresh()
 
+def add_game_to_cart(game):
+    add_to_cart(game)
+    ui.notify(
+        f'{game.title} добавлена в корзину',
+        type='positive'
+    )
+    update_cart_label()
+
+cart_label = ui.label('Корзина: 0 игр')
+
+
+def update_cart_label():
+    cart_label.set_text(
+        f'Корзина: {get_cart_count()} игр'
+    )
+
+
+def show_cart():
+    with ui.dialog() as dialog, ui.card().classes('w-96'):
+        ui.label('Корзина').classes('text-2xl font-bold')
+
+        if not cart:
+            ui.label('Корзина пуста')
+        else:
+            for game_id, item in list(cart.items()):
+                with ui.row().classes('w-full items-center justify-between'):
+                    ui.label(
+                        f"{item['game'].title} × {item['quantity']}"
+                    )
+                    ui.button(
+                        'Удалить',
+                        on_click=lambda gid=game_id: remove_cart_item(gid, dialog)
+                    )
+
+        ui.button('Оформить заказ', on_click=lambda: checkout(dialog))
+        ui.button('Закрыть', on_click=dialog.close)
+
+    dialog.open()
+
+ui.button('Открыть корзину', on_click=show_cart)
+
+def remove_cart_item(game_id, dialog):
+    remove_from_cart(game_id)
+    dialog.close()
+    update_cart_label()
+    show_cart()
+
+
+def checkout(dialog):
+    if not cart:
+        ui.notify('Корзина пуста', type='warning')
+        return
+
+    if current_user['user'] is None:
+        ui.notify('Сначала войдите в аккаунт', type='warning')
+        return
+
+    order = Order.create(
+        user=current_user['user']
+    )
+
+    for item in cart.values():
+        OrderItem.create(
+            order=order,
+            game=item['game'],
+            quantity=item['quantity']
+        )
+
+    clear_cart()
+    update_cart_label()
+    dialog.close()
+
+    ui.notify('Заказ успешно оформлен!', type='positive')
+
 
 ui.separator()
 ui.label('Каталог игр').classes('text-xl font-bold')
@@ -218,6 +292,14 @@ def show_game_details(game):
         ui.button('Закрыть', on_click=dialog.close)
 
     dialog.open()
+
+cart_label = ui.label('Корзина: 0 игр')
+
+
+def update_cart_label():
+    cart_label.set_text(
+        f'Корзина: {get_cart_count()} игр'
+    )
 
 @ui.refreshable
 def show_games():
@@ -262,6 +344,10 @@ def show_games():
         with ui.card().classes('w-full'):
             with ui.row().classes('w-full items-center justify-between'):
                 ui.label(game.title).classes('text-lg font-bold')
+                ui.button(
+                    'В корзину',
+                    on_click=lambda g=game: add_game_to_cart(g)
+                )
                 ui.button(
                     '⭐' if game.is_favorite else '☆',
                     on_click=lambda g=game: toggle_favorite(g)
