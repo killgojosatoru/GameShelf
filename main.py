@@ -196,6 +196,28 @@ def toggle_favorite(game):
 ui.separator()
 ui.label('Каталог игр').classes('text-xl font-bold')
 
+def show_game_details(game):
+    with ui.dialog() as dialog, ui.card().classes('w-96'):
+        ui.label(game.title).classes('text-2xl font-bold')
+        ui.label(f'Описание: {game.description or "Нет описания"}')
+        ui.label(f'Год выпуска: {game.release_year or "Не указан"}')
+        ui.label(f'Жанр: {game.genre.name}')
+        ui.label(f'Платформа: {game.platform.name}')
+
+        def change_favorite():
+            game.is_favorite = not game.is_favorite
+            game.save()
+            dialog.close()
+            show_games.refresh()
+
+        ui.button(
+            'Убрать из избранного' if game.is_favorite else 'В избранное',
+            on_click=change_favorite
+        )
+
+        ui.button('Закрыть', on_click=dialog.close)
+
+    dialog.open()
 
 @ui.refreshable
 def show_games():
@@ -246,6 +268,10 @@ def show_games():
                 ).props('flat round')
 
             ui.label(game.description or 'Описание отсутствует')
+            ui.button(
+                'Подробнее',
+                on_click=lambda g=game: show_game_details(g)
+            )
             ui.label(f'Год: {game.release_year or "Не указан"}')
             ui.label(f'Жанр: {game.genre.name}')
             ui.label(f'Платформа: {game.platform.name}')
