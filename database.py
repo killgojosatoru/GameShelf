@@ -29,7 +29,7 @@ class Game(BaseModel):
 class User(BaseModel):
     username = CharField(unique=True)
     password_hash = CharField()
-
+    role = CharField(default='user')
 
 class Order(BaseModel):
     user = ForeignKeyField(User, backref="orders")
@@ -50,6 +50,20 @@ def create_database():
         safe=True
     )
 
+    user_columns = [
+        row[1]
+        for row in db.execute_sql("PRAGMA table_info(user)").fetchall()
+    ]
+
+    if "role" not in user_columns:
+        db.execute_sql(
+            "ALTER TABLE user ADD COLUMN role VARCHAR(20) NOT NULL DEFAULT 'user'"
+        )
+        
+    db.execute_sql(
+        "UPDATE user SET role = 'admin' WHERE username = 'uwenixx'"
+    )
+    
     columns = [
         row[1]
         for row in db.execute_sql("PRAGMA table_info(game)").fetchall()
