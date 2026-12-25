@@ -326,6 +326,51 @@ def show_game_details(game):
         ui.label(f'Год выпуска: {game.release_year or "Не указан"}')
         ui.label(f'Жанр: {game.genre.name}')
         ui.label(f'Платформа: {game.platform.name}')
+        
+        def edit_game():
+            with ui.dialog() as edit_dialog, ui.card().classes('w-96'):
+                ui.label('Редактирование игры').classes('text-xl font-bold')
+
+                title_input = ui.input('Название', value=game.title)
+                description_input = ui.textarea('Описание', value=game.description or '')
+                year_input = ui.number('Год выпуска', value=game.release_year or 2020)
+
+                genres = list(Genre.select())
+                platforms = list(Platform.select())
+
+                genre_select = ui.select(
+                    {genre.id: genre.name for genre in genres},
+                    value=game.genre.id,
+                    label='Жанр'
+                )
+
+                platform_select = ui.select(
+                    {platform.id: platform.name for platform in platforms},
+                    value=game.platform.id,
+                    label='Платформа'
+                )
+
+                def save_changes():
+                    if not title_input.value:
+                        ui.notify('Введите название игры', type='warning')
+                        return
+
+                    game.title = title_input.value
+                    game.description = description_input.value
+                    game.release_year = int(year_input.value) if year_input.value else None
+                    game.genre = Genre.get_by_id(genre_select.value)
+                    game.platform = Platform.get_by_id(platform_select.value)
+                    game.save()
+
+                    edit_dialog.close()
+                    dialog.close()
+                    show_games.refresh()
+                    ui.notify('Игра обновлена')
+
+                ui.button('Сохранить', on_click=save_changes)
+                ui.button('Отмена', on_click=edit_dialog.close)
+
+            edit_dialog.open()
 
         def change_favorite():
             game.is_favorite = not game.is_favorite
@@ -333,16 +378,23 @@ def show_game_details(game):
             dialog.close()
             show_games.refresh()
 
+        def delete_game():
+            game.delete_instance()
+            dialog.close()
+            show_games.refresh()
+            ui.notify('Игра удалена')
+
+        ui.button('Редактировать игру', on_click=edit_game)
+
         ui.button(
             'Убрать из избранного' if game.is_favorite else 'В избранное',
             on_click=change_favorite
         )
 
+        ui.button('Удалить игру', on_click=delete_game, color='negative')
         ui.button('Закрыть', on_click=dialog.close)
 
     dialog.open()
-
-cart_label = ui.label('Корзина: 0 игр')
 
 
 def update_cart_label():
