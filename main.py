@@ -231,7 +231,56 @@ def show_cart():
 
     dialog.open()
 
+def save_order_status(order, new_status, dialog):
+    order.status = new_status
+    order.save()
+    ui.notify('Статус заказа обновлён')
+    dialog.close()
+    show_orders()
+
+def show_orders():
+    if current_user['user'] is None:
+        ui.notify('Сначала войдите в аккаунт', type='warning')
+        return
+
+    orders = (
+        Order
+        .select()
+        .where(Order.user == current_user['user'])
+        .order_by(Order.created_at.desc())
+    )
+
+    with ui.dialog() as dialog, ui.card().classes('w-96'):
+        ui.label('Мои заказы').classes('text-h5')
+
+        if not orders:
+            ui.label('У вас пока нет заказов')
+
+        for order in orders:
+            ui.separator()
+            ui.label(f'Заказ №{order.id}').classes('text-bold')
+            ui.label(f'Дата: {order.created_at.strftime("%d.%m.%Y %H:%M")}')
+            status_select = ui.select(
+                ['Новый', 'В обработке', 'Выполнен', 'Отменён'],
+                value=order.status,
+                label='Статус заказа'
+            )
+
+            ui.button(
+                'Сохранить статус',
+                on_click=lambda o=order, s=status_select: save_order_status(o, s.value, dialog)
+            )
+            
+
+            for item in order.items:
+                ui.label(f'{item.game.title} × {item.quantity}')
+
+        ui.button('Закрыть', on_click=dialog.close)
+
+    dialog.open()
+
 ui.button('Открыть корзину', on_click=show_cart)
+ui.button('Мои заказы', on_click=show_orders)
 
 def remove_cart_item(game_id, dialog):
     remove_from_cart(game_id)
