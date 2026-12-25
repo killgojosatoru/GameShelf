@@ -26,27 +26,29 @@ class Game(BaseModel):
     is_favorite = BooleanField(default=False)
 
 
+class User(BaseModel):
+    username = CharField(unique=True)
+    password_hash = CharField()
+
+
 def create_database():
     db.connect(reuse_if_open=True)
-
     db.create_tables(
-        [Genre, Platform, Game],
+        [Genre, Platform, Game, User],
         safe=True
     )
 
-    columns = db.execute_sql(
-        "PRAGMA table_info(game)"
-    ).fetchall()
+    columns = [
+        row[1]
+        for row in db.execute_sql("PRAGMA table_info(game)").fetchall()
+    ]
 
-    column_names = [column[1] for column in columns]
-
-    if "is_favorite" not in column_names:
+    if "is_favorite" not in columns:
         db.execute_sql(
             "ALTER TABLE game ADD COLUMN is_favorite BOOLEAN NOT NULL DEFAULT 0"
         )
 
     print("База данных GameShelf готова!")
-
     db.close()
 
 

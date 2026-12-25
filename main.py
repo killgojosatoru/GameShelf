@@ -1,14 +1,91 @@
 
 from nicegui import ui
-from database import db, Game, Genre, Platform
+from peewee import IntegrityError
+from database import db, Game, Genre, Platform, User
+from auth import hash_password, verify_password
 
 db.connect(reuse_if_open=True)
 
-ui.label('GameShelf 🎮').classes('text-3xl font-bold')
+current_user = {'user': None}
+
+ui.label('GameShelf').classes('text-3xl font-bold')
 ui.label('Твой каталог видеоигр')
 
-ui.separator()
+user_status = ui.label('Вы не авторизованы')
 
+# Окно регистрации
+with ui.dialog() as register_dialog, ui.card():
+    ui.label('Регистрация').classes('text-xl font-bold')
+    reg_username = ui.input('Логин')
+    reg_password = ui.input('Пароль').props('type=password')
+    reg_password_again = ui.input('Повторите пароль').props('type=password')
+
+    def register():
+        username = reg_username.value.strip()
+        password = reg_password.value
+
+        if not username or not password:
+            ui.notify('Заполните все поля', type='warning')
+            return
+
+        if len(password) < 6:
+            ui.notify('Пароль должен содержать минимум 6 символов')
+            return
+
+        if password != reg_password_again.value:
+            ui.notify('Пароли не совпадают')
+            return
+
+        try:
+            User.create(
+                username=username,
+                password_hash=hash_password(password)
+            )
+            ui.notify('Регистрация успешна!')
+            register_dialog.close()
+        except IntegrityError:
+            ui.notify('Такой логин уже существует', type='warning')
+
+    ui.button('Зарегистрироваться', on_click=register)
+    ui.button('Закрыть', on_click=register_dialog.close)
+
+# Окно входа
+with ui.dialog() as login_dialog, ui.card():
+    ui.label('Вход').classes('text-xl font-bold')
+    login_username = ui.input('Логин')
+    login_password = ui.input('Пароль').props('type=password')
+
+    def login():
+        user = User.get_or_none(
+            User.username == login_username.value.strip()
+        )
+
+        if user and verify_password(
+            login_password.value,
+            user.password_hash
+        ):
+            current_user['user'] = user
+            user_status.set_text(f'Вы вошли как: {user.username}')
+            ui.notify('Вы успешно вошли!')
+            login_dialog.close()
+        else:
+            ui.notify('Неверный логин или пароль', type='negative')
+
+    ui.button('Войти', on_click=login)
+    ui.button('Закрыть', on_click=login_dialog.close)
+
+with ui.row():
+    ui.button('Войти', on_click=login_dialog.open)
+    ui.button('Регистрация', on_click=register_dialog.open)
+
+def logout():
+    current_user['user'] = None
+    user_status.set_text('Вы не авторизованы')
+    ui.notify('Вы вышли из аккаунта')
+
+ui.button('Выйти', on_click=logout)
+
+ui.separator()
 ui.label('Добавить игру').classes('text-xl font-bold')
 
 title = ui.input('Название игры')
@@ -16,6 +93,12 @@ description = ui.textarea('Описание')
 year = ui.number('Год выпуска', min=1950, max=2030)
 genre_input = ui.input('Жанр')
 platform_input = ui.input('Платформа')
+
+
+def update_genres():
+    genre_filter.set_options(
+        ['Все жанры'] + [g.name for g in Genre.select()]
+    )
 
 
 def add_game():
@@ -40,7 +123,6 @@ def add_game():
     year.value = None
     genre_input.value = ''
     platform_input.value = ''
-
     update_genres()
     show_games.refresh()
 
@@ -65,12 +147,6 @@ genre_filter = ui.select(
 )
 
 favorite_only = ui.checkbox('Только избранное')
-
-
-def update_genres():
-    genre_filter.set_options(
-        ['Все жанры'] + [g.name for g in Genre.select()]
-    )
 
 
 def toggle_favorite(game):
@@ -113,7 +189,6 @@ def show_games():
         with ui.card().classes('w-full'):
             with ui.row().classes('w-full items-center justify-between'):
                 ui.label(game.title).classes('text-lg font-bold')
-
                 ui.button(
                     '⭐' if game.is_favorite else '☆',
                     on_click=lambda g=game: toggle_favorite(g)
