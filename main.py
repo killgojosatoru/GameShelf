@@ -124,6 +124,8 @@ def add_game():
     genre_input.value = ''
     platform_input.value = ''
     update_genres()
+    update_platforms()
+    update_years()
     show_games.refresh()
 
 
@@ -146,6 +148,42 @@ genre_filter = ui.select(
     label='Фильтр по жанру'
 )
 
+platform_filter = ui.select(
+    ['Все платформы'] + [p.name for p in Platform.select()],
+    value='Все платформы',
+    label='Фильтр по платформе'
+)
+
+year_filter = ui.select(
+    ['Все годы'] + [
+        str(y[0]) for y in Game.select(
+            Game.release_year
+        ).where(
+            Game.release_year.is_null(False)
+        ).distinct().order_by(Game.release_year.desc()).tuples()
+    ],
+    value='Все годы',
+    label='Год выпуска'
+)
+
+def update_platforms():
+    platforms = ['Все платформы'] + [
+        p.name for p in Platform.select()
+    ]
+    platform_filter.set_options(platforms)
+
+
+def update_years():
+    years = [
+        str(y[0])
+        for y in Game.select(Game.release_year)
+        .where(Game.release_year.is_null(False))
+        .distinct()
+        .order_by(Game.release_year.desc())
+        .tuples()
+    ]
+    year_filter.set_options(['Все годы'] + years)
+
 favorite_only = ui.checkbox('Только избранное')
 
 
@@ -164,11 +202,24 @@ def show_games():
     games = Game.select()
 
     if search.value:
-        games = games.where(Game.title.contains(search.value))
+        games = games.where(
+            (Game.title.contains(search.value)) |
+            (Game.description.contains(search.value))
+        )
 
     if genre_filter.value != 'Все жанры':
         games = games.join(Genre).where(
             Genre.name == genre_filter.value
+        )
+        
+    if platform_filter.value != 'Все платформы':
+        games = games.join(Platform).where(
+            Platform.name == platform_filter.value
+        )
+
+    if year_filter.value != 'Все годы':
+        games = games.where(
+            Game.release_year == int(year_filter.value)
         )
 
     if favorite_only.value:
@@ -206,5 +257,7 @@ search.on('change', lambda: show_games.refresh())
 sort.on('change', lambda: show_games.refresh())
 genre_filter.on('change', lambda: show_games.refresh())
 favorite_only.on_value_change(lambda: show_games.refresh())
+platform_filter.on('change', lambda: show_games.refresh())
+year_filter.on('change', lambda: show_games.refresh())
 
 ui.run()
