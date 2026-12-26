@@ -1,8 +1,19 @@
-
 from peewee import *
+from pathlib import Path
+import sys
+import shutil
 
-db = SqliteDatabase("gameshelf.db")
+if getattr(sys, 'frozen', False):
+    app_dir = Path(sys.executable).resolve().parent
+    bundled_db = Path(sys._MEIPASS) / 'gameshelf.db'
+    db_path = app_dir / 'gameshelf.db'
 
+    if not db_path.exists() and bundled_db.exists():
+        shutil.copy2(bundled_db, db_path)
+else:
+    db_path = Path(__file__).resolve().parent / 'gameshelf.db'
+
+db = SqliteDatabase(str(db_path))
 
 class BaseModel(Model):
     class Meta:
@@ -59,7 +70,7 @@ def create_database():
         db.execute_sql(
             "ALTER TABLE user ADD COLUMN role VARCHAR(20) NOT NULL DEFAULT 'user'"
         )
-        
+
     db.execute_sql(
         "UPDATE user SET role = 'admin' WHERE username = 'uwenixx'"
     )
